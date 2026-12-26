@@ -1,1 +1,1 @@
-Adds editable equilibrium tables for McCabe–Thiele and Rayleigh calculations, Wankat examples 4–3 and 9–1, and resets the binary example when switching from another case.
+Reworks feed entry into individual editable chemical, composition, relative-volatility and molecular-weight boxes. Adds chemical dropdowns, selectable PubChem results, fraction normalization, individual component flow input, dynamic key selection and editable pure-component property rows. Existing worked examples and JSON designs remain compatible.

@@ -9,19 +9,20 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 import csv
+from feed_ui import Rows, ComponentTable, chemical_key, normalize_values, parse_feed
 
 def shortcut(p):
     names,z,a,mw=feed(p)
+    check(p['Light'] in names and p['Heavy'] in names and p['Light']!=p['Heavy'],'Choose distinct light and heavy keys from the feed list.')
     c=FUGKDistillation(names,dict(zip(names,z)),dict(zip(names,a)),p['Flow'],p['q'],p['Pressure'],p['Light'],p['Heavy'])
     s=c.calculate(p['LK recovery'],p['HK recovery'],p['R multiple'])
     D=sum(v[0] for v in s.component_splits.values())
     return dict(min_stages=s.N_min,min_reflux=s.R_min,reflux=s.R_actual,stages=s.N_actual,Kirkbride=s.feed_stage_actual,Fenske_location=s.feed_stage_min*s.N_actual/s.N_min,distillate=D,bottoms=p['Flow']-D,notes=' '.join(s.warnings)),[['Component','D kmol/h','B kmol/h','xD','xB']]+[[k,*s.component_splits[k],s.distillate_composition[k],s.bottoms_composition[k]] for k in names]
 
 def feed(p):
-    rows=[r.split() for r in p['Components'].splitlines() if r.strip()]
-    names=[r[0] for r in rows]
-    z,a,mw=np.array([r[1:4] for r in rows],float).T
-    check(len(names)>=2 and len(set(names))==len(names) and min(mw)>0 and min(z)>0 and min(a)>0 and abs(z.sum()-1)<1e-6,'Use unique names and positive fractions totaling one')
+    require_alpha=p['Calculation']=='Shortcut' or (p['Calculation'] in ('McCabe–Thiele','Rayleigh batch') and p['Curve']=='Constant α')
+    names, data = parse_feed(p['Components'],require_alpha=require_alpha)
+    z,a,mw=np.array(data,float).T
     if p['Fractions']=='Mass':z=z/mw/(z/mw).sum()
     return names,z,a,mw
 
@@ -42,7 +43,8 @@ def field(w,k,v,label=None):
     return obj
 def put(k,v):
     w,_=vars[k]
-    if isinstance(w,tk.Text):w.delete('1.0','end');w.insert('1.0',v)
+    if isinstance(w,Rows):w.set(v)
+    elif isinstance(w,tk.Text):w.delete('1.0','end');w.insert('1.0',v)
     elif isinstance(w,ttk.Combobox):w.set(v)
     else:w.delete(0,'end');w.insert(0,v)
 def read():
@@ -52,10 +54,10 @@ def solve():
     for k,(w,v) in vars.items():
         if isinstance(v,(float,int)):
             p[k]=float(p[k]);check(np.isfinite(p[k]),k+' must be finite')
-    if p['Flow basis']=='kg/h':
-        _,z,_,mw=feed(p);p['Flow']/=z@mw
     check(min(p['Flow'],p['Pressure'])>0,'Positive flow and pressure required')
     p["names"],p["z"],p["alpha"],p["mw"]=feed(p)
+    if p['Flow basis']=='kg/h':p['Flow']/=p['z']@p['mw']
+    if p['Calculation']=='Reflux economics':check(p['Light'] in p['names'],'Choose a light key from the feed list.')
     if p["Calculation"] not in ("Shortcut","External balances","Fixed K flash") and not (p["Calculation"] in ("McCabe–Thiele","Rayleigh batch") and p["Curve"]!="Properties"):p["fluid"]=Fluid(p,p["names"])
     return p,modes[p['Calculation']](p)
 def display(case):
@@ -81,8 +83,9 @@ def fileop(mode):
         if mode=='Open':
             path=filedialog.askopenfilename(filetypes=[('Design','*.json')])
             if path:
-                for k,v in json.loads(Path(path).read_text(encoding='utf8')).items():
-                    if k in vars:put(k,v)
+                data=json.loads(Path(path).read_text(encoding='utf8'))
+                for k in vars:
+                    if k in data:put(k,data[k])
                 redraw()
                 book.select(setup)
             return
@@ -101,17 +104,98 @@ tk.Label(root,text='Distillation Column Designer',bg='#17374e',fg='white',font=(
 bar=ttk.Frame(root,padding=8);bar.pack(fill='x')
 book=ttk.Notebook(root);book.pack(fill='both',expand=True)
 setup=page('Feed')
-field(setup,'Components','Benzene 0.4 2.25 78.11\nToluene 0.3 1 92.14\nCumene 0.3 0.21 120.19','Name   fraction   α   MW (g/mol)')
-for k,v in [('Fractions',('Mole','Mass')),('Flow',100),('Flow basis',('kmol/h','kg/h')),('Pressure',1.01325),('Light','Toluene'),('Heavy','Cumene'),('LK recovery',.95),('HK recovery',.95),('R multiple',2/.636),('q',0)]:field(setup,k,v,{'Pressure':'Pressure (bar abs)','R multiple':'Operating R / minimum R','q':'Feed q (1 liquid, 0 vapor)'}.get(k))
+ttk.Label(setup,text='Feed components',font=('Segoe UI',12,'bold')).pack(anchor='w')
+ttk.Label(setup,text='Choose a chemical or type a custom name. Enter a fraction and MW. Enter α for shortcut or constant-α calculations.').pack(anchor='w',pady=(1,5))
+def refresh_keys():
+    names=feed_table.names()
+    for key in ('Light','Heavy'):
+        if key in vars:
+            widget,_=vars[key]
+            widget.configure(values=names)
+            if widget.get() not in names:widget.set('')
+feed_table=ComponentTable(setup, refresh_keys)
+feed_table.pack(fill='x')
+feed_defaults='Benzene 0.4 2.25 78.11\nToluene 0.3 1 92.14\nCumene 0.3 0.21 120.19'
+vars['Components']=feed_table,feed_defaults
+feed_table.set(feed_defaults)
+conditions=ttk.Frame(setup);conditions.pack(fill='x',pady=(8,0))
+stream=ttk.LabelFrame(conditions,text='Feed conditions',padding=5)
+keys=ttk.LabelFrame(conditions,text='Separation specifications',padding=5)
+stream.pack(side='left',fill='both',expand=True,padx=(0,8))
+keys.pack(side='left',fill='both',expand=True)
+for k,v,label in [('Fractions',('Mole','Mass'),'Fraction basis'),('Flow',100,'Total feed flow'),('Flow basis',('kmol/h','kg/h'),'Flow units'),('Pressure',1.01325,'Pressure (bar abs)'),('q',0,'Feed q (1 liquid, 0 vapor)')]:
+    field(stream,k,v,label)
+for k,default in [('Light','Toluene'),('Heavy','Cumene')]:
+    widget=field(keys,k,feed_table.names(),k+' key')
+    vars[k]=widget,default
+    widget.set(default)
+for k,v,label in [('LK recovery',.95,'Light key recovery in D'),('HK recovery',.95,'Heavy key recovery in B'),('R multiple',2/.636,'Operating R / minimum R')]:
+    field(keys,k,v,label)
+def enter_component_flows():
+    names=feed_table.names()
+    if len(names)<2 or len(names)!=len(feed_table.rows) or len(set(n.casefold() for n in names))!=len(names):
+        messagebox.showerror('Component flows','Give each component a unique name first.',parent=root)
+        return
+    dialog=tk.Toplevel(root);dialog.title('Enter individual feed flows');dialog.transient(root)
+    panel=ttk.Frame(dialog,padding=15);panel.pack(fill='both',expand=True)
+    ttk.Label(panel,text='Flow units').grid(row=0,column=0,sticky='w')
+    unit=ttk.Combobox(panel,values=('kmol/h','kg/h'),state='readonly',width=15)
+    unit.set(vars['Flow basis'][0].get());unit.grid(row=0,column=1,pady=5)
+    fields=[]
+    existing=None
+    try:
+        cfg=read()
+        _,z,_,mw=feed(dict(cfg, Calculation='Flash & saturation'))
+        shares=z if cfg['Flow basis']=='kmol/h' else z*mw/(z@mw)
+        if float(cfg['Flow'])>0:existing=float(cfg['Flow'])*shares
+    except (ValueError, TypeError):
+        pass
+    for i,name in enumerate(names,1):
+        ttk.Label(panel,text=name.replace('_',' ')).grid(row=i,column=0,sticky='w',padx=5,pady=3)
+        entry=ttk.Entry(panel,width=18);entry.grid(row=i,column=1,pady=3);fields.append(entry)
+        if existing is not None:entry.insert(0,f'{existing[i-1]:.10g}')
+    def apply():
+        try:
+            total,fractions=normalize_values([e.get() for e in fields])
+            if feed_table.names()!=names:raise ValueError('The feed changed. Reopen this dialog.')
+            for row,frac in zip(feed_table.rows,fractions):row['vars'][1].set(f'{frac:.12g}')
+            put('Flow',f'{total:.12g}');put('Flow basis',unit.get())
+            put('Fractions','Mole' if unit.get()=='kmol/h' else 'Mass')
+            dialog.destroy()
+        except ValueError as exc:messagebox.showerror('Component flows',str(exc),parent=dialog)
+    ttk.Label(panel,text='Units apply to the entered numbers.').grid(row=len(names)+1,columnspan=2,pady=3)
+    ttk.Button(panel,text='Apply flows',command=apply).grid(row=len(names)+2,columnspan=2,pady=8)
+    dialog.grab_set();fields[0].focus_set();fields[0].selection_range(0,'end')
+    return dialog,unit,fields,apply
+ttk.Button(feed_table.actions,text='Enter component flows',command=enter_component_flows).pack(side='left',padx=6)
 modes={'Shortcut':shortcut}
 report=[]
 from vle import *
 thermo=page('Properties')
-field(thermo,'Model',models)
-field(thermo,'Temperature',375,'Feed temperature (K)')
-field(thermo,'Properties',defaults,'Name A B C Cp ΔHv Tc Pc ω')
-field(thermo,'Interactions','','Binary interactions')
-ttk.Label(thermo,text='Antoine mmHg / °C • Cp J/mol/K • ΔHv J/mol • Tc K • Pc bar\nWilson Λ12 Λ21   |   NRTL τ12 τ21 α   |   UNIQUAC τ12 τ21 r1 r2 q1 q2\nUse space-separated values at operating conditions. Example properties are estimates.').grid(row=4,columnspan=2,pady=12)
+property_controls=ttk.Frame(thermo);property_controls.pack(anchor='w')
+field(property_controls,'Model',models)
+field(property_controls,'Temperature',375,'Feed temperature (K)')
+field(property_controls,'Interactions','','Binary interactions')
+ttk.Label(thermo,text='Pure-component properties',font=('Segoe UI',12,'bold')).pack(anchor='w',pady=(12,4))
+property_table=Rows(thermo,('Chemical','Antoine A','Antoine B','Antoine C','Cp (J/mol/K)','ΔHv (J/mol)','Tc (K)','Pc (bar)','ω'),
+                    (18,10,10,10,12,12,10,10,8),choices=feed_table.names(),height=175)
+property_table.pack(fill='x')
+vars['Properties']=property_table,defaults
+property_table.set(defaults)
+def match_properties():
+    old={chemical_key(row[0]):row for row in property_table.values() if row[0]}
+    built_in={r[0]:r for r in (line.split() for line in defaults.splitlines())}
+    names=feed_table.names()
+    property_table.set_choices(names)
+    # Preserve entered values. Add blank fields when no sample data exist.
+    rows=[old.get(n,built_in.get(n,[n]+['']*8)) for n in names]
+    from feed_ui import encode_rows
+    property_table.set(encode_rows(rows))
+ttk.Button(property_table.actions,text='Match feed components',command=match_properties).pack(side='left',padx=6)
+ttk.Label(thermo,text='Antoine uses mmHg / °C. Wilson Λ12 Λ21  |  NRTL τ12 τ21 α  |  UNIQUAC τ12 τ21 r1 r2 q1 q2\nUse space-separated interaction values. Illustrative property data require independent verification.').pack(anchor='w',pady=8)
+def property_choices(event):
+    if book.select()==str(thermo):property_table.set_choices(feed_table.names())
+book.bind('<<NotebookTabChanged>>',property_choices)
 modes['Flash & saturation']=phase
 
 from binary import binary,worked
@@ -217,40 +301,63 @@ def preset(which):
 examples=ttk.Menubutton(bar,text='Wankat')
 menu=tk.Menu(examples,tearoff=False);examples.configure(menu=menu);examples.pack(side='left')
 for item in ['2–2','3–1','4–3','7–1 to 7–3','7.D1','9–1']:menu.add_command(label=item,command=lambda i=item:preset(i))
+pool=ThreadPoolExecutor(1)
 def lookup():
     from core.chemical_database import search_chemicals
-    name=simpledialog.askstring('PubChem','Name or CAS to send to PubChem')
-    if not name:return
-    job=pool.submit(search_chemicals,name,5)
-    def done():
-        if not job.done():return root.after(150,done)
-        try:
-            options=job.result()
-            check(options,'No matches or service unavailable')
-            idx=simpledialog.askinteger('Select result','\n'.join(f"{i+1}. {v['name']}   {v['formula']}   MW {v['mw']}" for i,v in enumerate(options)),minvalue=1,maxvalue=len(options))
-            if idx:
-                v=options[idx-1]
-                put('Components',read()['Components'].strip()+'\n'+v['name'].replace(' ','_')+' EDIT_fraction EDIT_alpha '+str(v['mw']))
-                book.select(setup)
-        except Exception as e:messagebox.showerror('Lookup',str(e))
-    done()
-pool=ThreadPoolExecutor(1)
-ttk.Button(bar,text='PubChem',command=lookup).pack(side='left')
+    dialog=tk.Toplevel(root);dialog.title('Find a chemical in PubChem');dialog.transient(root)
+    panel=ttk.Frame(dialog,padding=15);panel.pack(fill='both',expand=True)
+    ttk.Label(panel,text='Chemical name or CAS number').pack(anchor='w')
+    searchline=ttk.Frame(panel);searchline.pack(fill='x',pady=5)
+    query=ttk.Entry(searchline,width=42);query.pack(side='left',fill='x',expand=True)
+    status=ttk.Label(panel,text='Search sends the name or CAS number to PubChem.')
+    options=[]
+    hits=tk.Listbox(panel,width=65,height=8,exportselection=False);hits.pack(fill='both',expand=True,pady=8)
+    def search():
+        name=query.get().strip()
+        if not name:return
+        button.configure(state='disabled');hits.delete(0,'end');options.clear()
+        status.configure(text='Searching…')
+        job=pool.submit(search_chemicals,name,15)
+        def done():
+            if not dialog.winfo_exists():return
+            if not job.done():return dialog.after(150,done)
+            button.configure(state='normal')
+            try:
+                options.extend(job.result())
+                for v in options:hits.insert('end',f"{v['name']}   |   {v['formula']}   |   MW {v['mw']}")
+                if options:hits.selection_set(0)
+                status.configure(text=f'{len(options)} matches' if options else 'No matches or service unavailable. Try another name.')
+            except Exception as exc:status.configure(text=str(exc))
+        done()
+    def select(event=None):
+        if not hits.curselection():return
+        v=options[hits.curselection()[0]]
+        try:feed_table.add_chemical(v['name'],v['mw'])
+        except ValueError as exc:status.configure(text=str(exc));return
+        dialog.destroy();book.select(setup)
+    button=ttk.Button(searchline,text='Search',command=search);button.pack(side='left',padx=6)
+    query.bind('<Return>',lambda e:search())
+    hits.bind('<Double-Button-1>',select)
+    status.pack(anchor='w')
+    ttk.Button(panel,text='Add selected chemical',command=select).pack(anchor='e',pady=6)
+    dialog.grab_set();query.focus_set()
+ttk.Button(feed_table.actions,text='Search PubChem',command=lookup).pack(side='left',padx=6)
 def derive():
     try:
         put('Calculation','Flash & saturation')
         p,(s,rows)=solve()
-        put('q',s['estimated_q'])
         w=p['fluid']
         k=w.K(p['Temperature'],p['z'],p['z'])
         check(not w.cubic,'Cubic α requires equilibrium phase compositions')
+        check(p['Heavy'] in p['names'],'Choose a heavy key from the feed list.')
         k=k/k[p['names'].index(p['Heavy'])]
+        put('q',s['estimated_q'])
         lines=[r.split() for r in p['Components'].splitlines() if r.strip()]
         for r,a in zip(lines,k):r[2]=str(a)
         put('Components','\n'.join(' '.join(r) for r in lines))
         display((p,(s,rows)))
     except Exception as e:messagebox.showerror('Flash',str(e))
-ttk.Button(thermo,text='Estimate feed q and α at feed T',command=derive).grid(row=5,columnspan=2)
+ttk.Button(thermo,text='Estimate feed q and α at feed T',command=derive).pack(anchor='w')
 
 # EXTENSIONS
 results=page('Results')
@@ -270,5 +377,38 @@ if '--smoke-test' in sys.argv:
         display(solve());root.update()
     for case in ("4–3","9–1","7.D1","3–1"):
         preset(case);display(solve());root.update()
+    preset("7–1 to 7–3")
+    original=read()
+    feed_table.add_chemical('Ethyl acetate',88.11)
+    assert 'Ethyl_acetate' in feed_table.names() and 'Ethyl_acetate' in vars['Light'][0]['values']
+    assert feed_table.rows[-1]['vars'][3].get()=='88.11'
+    feed_table.remove(feed_table.rows[-1])
+    assert read()['Components']==original['Components']
+    new_row=feed_table.add(['','','',''])
+    new_row['widgets'][0].set('Water')
+    feed_table.name_selected(new_row)
+    assert new_row['vars'][3].get()=='18.015' and not new_row['vars'][2].get()
+    match_properties()
+    assert property_table.values()[-1]==['Water']+['']*8
+    feed_table.remove(new_row)
+    match_properties()
+    assert property_table.get()==original['Properties']
+    book.select(setup)
+    dialog,unit,entries,apply=enter_component_flows()
+    unit.set('kmol/h')
+    for entry,value in zip(entries,(20,15,15)):
+        entry.delete(0,'end');entry.insert(0,str(value))
+    apply()
+    assert read()['Flow']=='50' and read()['Fractions']=='Mole'
+    assert [float(r[1]) for r in feed_table.values()]==[.4,.3,.3]
+    put('Flow',100)
+    for row,value in zip(feed_table.rows,(40,30,30)):row['vars'][1].set(value)
+    feed_table.normalize()
+    assert abs(sum(float(r[1]) for r in feed_table.values())-1)<1e-10
+    display(solve())
+    for k in vars:put(k,original[k])
+    assert read()==original
+    match_properties()
+    assert property_table.get()==original['Properties']
     root.destroy()
 else:root.mainloop()

@@ -7,17 +7,19 @@ def xy(p):
         from scipy.interpolate import PchipInterpolator
         x=np.linspace(0,1,3001)
         return x,PchipInterpolator(*data.T)(x)
-    a=p['alpha'][0]/p['alpha'][1]
-    check(a>1,'Put the light component first')
     x=np.linspace(0,1,301)
-    y=a*x/(1+(a-1)*x)
     if p['Curve']=='Properties':
+        y=x.copy()
         w=p['fluid']
         for i,t in enumerate(x[1:-1],1):
             z=np.array([t,1-t])
             T=w.point(z)
             _,_,v=w.flash(T,z)
             y[i]=v[0]
+    else:
+        a=p['alpha'][0]/p['alpha'][1]
+        check(a>1,'Put the light component first')
+        y=a*x/(1+(a-1)*x)
     check(min(np.diff(y))>0,'Nonmonotone equilibrium curve')
     return x,y
 

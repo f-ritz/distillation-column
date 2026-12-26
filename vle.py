@@ -15,7 +15,11 @@ class Fluid:
         self.P=p['Pressure']
         db={r[0]:r[1:] for r in map(str.split,p['Properties'].splitlines()) if r}
         check(all(k in db for k in names),'Add a property row for each feed component')
-        self.data=np.array([db[k] for k in names],float)
+        try:
+            self.data=np.array([db[k] for k in names],float)
+        except ValueError as exc:
+            raise ValueError('Fill in all numeric pure-component properties for your feed on the Properties tab.') from exc
+        check(self.data.shape==(len(names),8) and np.isfinite(self.data).all(),'Provide eight finite property values for each feed component.')
         self.A,self.B,self.C,self.cp,self.hv,tc,pc,w=self.data.T
         self.props=[SimpleNamespace(tc=t,pc=b,omega=o) for t,b,o in zip(tc,pc,w)]
         self.cubic=self.m in EOS_NAMES
