@@ -1,1 +1,1 @@
-Screen tray or packed columns from stage vapor loads, user capacity factors, efficiency, HETP and pressure gradients.
+Estimate utility consumption and compare annualized cost at 15 reflux ratios subject to overhead purity.

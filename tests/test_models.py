@@ -43,3 +43,7 @@ class Cases(unittest.TestCase):
         self.assertEqual(s['physical_trays'],10)
         p['Internals']='Packing'
         self.assertEqual(size(p)[0]['active_height_m'],3.5)
+        from sizing import economics
+        p.update(Light='Benzene',Hours=8000,**{'Low R':2,'High R':4,'Heat price':25,'Cooling price':3,'Shell cost':2000,'Annual factor':.2,'Steam latent':2100,'Water rise':10,'Top x':.7})
+        s,rows=economics(p)
+        self.assertEqual(s['annual_cost'],min(r[7] for r in rows if r[-1]=='OK'))

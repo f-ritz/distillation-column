@@ -135,6 +135,12 @@ hardware=page('Internals')
 for k,v,unit in [('Internals',('Trays','Packing'),''),('Liquid density',800,'kg/m³'),('Capacity',.09,'m/s'),('Flood fraction',.75,''),('Efficiency',.65,'overall trays'),('Spacing',.61,'m'),('HETP',.6,'m'),('Gradient',.5,'kPa/tray or kPa/m'),('Active fraction',.85,'trays'),('Allowance',3,'m')]:field(hardware,k,v,k+'  '+unit)
 modes['Preliminary sizing']=size
 
+from sizing import economics
+cost=page('Economics')
+for k,v,unit in [('Low R',1,''),('High R',5,''),('Hours',8000,'per year'),('Heat price',25,'$/MWh'),('Cooling price',3,'$/MWh'),('Shell cost',2000,'installed $/m²'),('Annual factor',.2,'1/year'),('Steam latent',2100,'kJ/kg'),('Water rise',10,'K')]:field(cost,k,v,k+'  '+unit)
+ttk.Label(cost,text='Illustrative prices. Uses Column → Top x for minimum light-key purity.').grid(row=10,columnspan=2)
+modes['Reflux economics']=economics
+
 # EXTENSIONS
 results=page('Results')
 out=tk.Text(results,wrap='none',font=('Consolas',11),padx=14,pady=10)
