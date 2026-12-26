@@ -45,3 +45,16 @@ def binary(p):
     else:raise ValueError('No solution in 2000 steps')
     p['plot']=[(x,y,'Equilibrium'),([0,1],[0,1],'Diagonal'),([b,xf,d],[b,top(xf),d],'Operating lines'),([z,xf],[z,top(xf)],'Feed'),(*zip(*steps),'Stages')]
     return dict(stages=n,feed_stage=nf,feed_pinch_R=rm,distillate=D,bottoms=p['Flow']-D),rows
+
+def batch(p):
+    from scipy.integrate import solve_ivp
+    x,y=xy(p)
+    remaining=p['Remaining']
+    z=p['z'][0]
+    check(0<remaining<1,'Use a remaining fraction between zero and one')
+    points=np.linspace(1,remaining,101)
+    s=solve_ivp(lambda r,u:(np.interp(u,x,y)-u)/r,(1,remaining),[z],t_eval=points,rtol=1e-9,atol=1e-11)
+    check(s.success,s.message)
+    u=s.y[0]
+    p['plot']=[(1-points,u,'Still x vs fraction removed'),(1-points,np.interp(u,x,y),'Vapor y')]
+    return dict(still_x=u[-1],average_distillate_x=(z-remaining*u[-1])/(1-remaining)),[['Remaining','Liquid','Vapor']]+list(zip(points,u,np.interp(u,x,y)))

@@ -56,7 +56,7 @@ def solve():
         _,z,_,mw=feed(p);p['Flow']/=z@mw
     check(min(p['Flow'],p['Pressure'])>0,'Positive flow and pressure required')
     p["names"],p["z"],p["alpha"],p["mw"]=feed(p)
-    if p["Calculation"]!="Shortcut" and not (p["Calculation"]=="McCabe–Thiele" and p["Curve"]=="Constant α"):p["fluid"]=Fluid(p,p["names"])
+    if p["Calculation"]!="Shortcut" and not (p["Calculation"] in ("McCabe–Thiele","Rayleigh batch") and p["Curve"]=="Constant α"):p["fluid"]=Fluid(p,p["names"])
     return p,modes[p['Calculation']](p)
 def display(case):
     global report
@@ -140,6 +140,14 @@ cost=page('Economics')
 for k,v,unit in [('Low R',1,''),('High R',5,''),('Hours',8000,'per year'),('Heat price',25,'$/MWh'),('Cooling price',3,'$/MWh'),('Shell cost',2000,'installed $/m²'),('Annual factor',.2,'1/year'),('Steam latent',2100,'kJ/kg'),('Water rise',10,'K')]:field(cost,k,v,k+'  '+unit)
 ttk.Label(cost,text='Illustrative prices. Uses Column → Top x for minimum light-key purity.').grid(row=10,columnspan=2)
 modes['Reflux economics']=economics
+
+from binary import batch
+extra=page('Options')
+field(extra,'Condenser',('Total','Partial'))
+field(extra,'Extra feeds','\n','Stage   kmol/h   K   q\nSame composition as feed')
+field(extra,'Liquid draws','\n','Stage   kmol/h')
+field(extra,'Remaining',.5,'Batch fraction remaining')
+modes['Rayleigh batch']=batch
 
 # EXTENSIONS
 results=page('Results')

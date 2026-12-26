@@ -25,6 +25,7 @@ def mesh(p):
     D=p['D fraction']*F;B=F-D-side.sum()
     check(min(D,B)>0,'Invalid distillate or side draws')
     partial=p.get('Condenser')=='Partial'
+    if partial:check(f[0].sum()==0 and side[0]==0,"Place feeds and draws below the partial condenser")
     t0=w.point(z)
     scale=F*(w.hv@z)
     def residual(u,output=False):

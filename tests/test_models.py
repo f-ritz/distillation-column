@@ -47,3 +47,16 @@ class Cases(unittest.TestCase):
         p.update(Light='Benzene',Hours=8000,**{'Low R':2,'High R':4,'Heat price':25,'Cooling price':3,'Shell cost':2000,'Annual factor':.2,'Steam latent':2100,'Water rise':10,'Top x':.7})
         s,rows=economics(p)
         self.assertEqual(s['annual_cost'],min(r[7] for r in rows if r[-1]=='OK'))
+    def test_extra(self):
+        from mesh import mesh
+        p=sample()
+        p.update(Stages=8,Reflux=3,q=1,Condenser='Partial',**{'D fraction':.5,'Feed stage':4,'Extra feeds':'5 10 370 1','Liquid draws':'6 5'})
+        s,_=mesh(p)
+        self.assertEqual(s['B_kmol_h'],50)
+        self.assertLess(abs(s['energy_error_kW']),.0001)
+    def test_batch(self):
+        from binary import batch
+        p=sample()
+        p.update(Remaining=.5,Curve='Constant α',alpha=[2,1])
+        x=batch(p)[0]['still_x']
+        self.assertAlmostEqual(np.log(.5/x)+2*np.log((1-x)/.5),np.log(2),4)
