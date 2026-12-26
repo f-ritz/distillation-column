@@ -1,1 +1,1 @@
-Correct Gilliland, Fenske splits and minimum reflux. Add Wankat chapter 7 checks, project files and a redesigned desktop calculator.
+Add flash, bubble and dew points with Raoult, binary activity models and PR/SRK phase fugacities.

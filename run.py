@@ -55,12 +55,14 @@ def solve():
     if p['Flow basis']=='kg/h':
         _,z,_,mw=feed(p);p['Flow']/=z@mw
     check(min(p['Flow'],p['Pressure'])>0,'Positive flow and pressure required')
+    p["names"],p["z"],p["alpha"],p["mw"]=feed(p)
+    if p["Calculation"]!="Shortcut":p["fluid"]=Fluid(p,p["names"])
     return p,modes[p['Calculation']](p)
 def display(case):
     global report
     p,(metrics,rows)=case
     fmt=lambda x:f'{x:.7g}' if isinstance(x,(float,np.floating)) else str(x)
-    report=[['Calculation',p['Calculation']],*metrics.items(),[],*rows,[],['Inputs','Flow converted to kmol/h'],*p.items()]
+    report=[['Calculation',p['Calculation']],*metrics.items(),[],*rows,[],['Inputs','Flow converted to kmol/h'],*[(k,v) for k,v in p.items() if k in vars]]
     out.delete('1.0','end')
     out.insert('end',p['Calculation']+'\n\n'+'\n'.join(f'{k:24} {fmt(v)}' for k,v in metrics.items())+'\n\n')
     for row in rows:out.insert('end',''.join(f'{fmt(v):>17}' for v in row)+'\n')
@@ -96,6 +98,15 @@ field(setup,'Components','Benzene 0.4 2.25 78.11\nToluene 0.3 1 92.14\nCumene 0.
 for k,v in [('Fractions',('Mole','Mass')),('Flow',100),('Flow basis',('kmol/h','kg/h')),('Pressure',1.01325),('Light','Toluene'),('Heavy','Cumene'),('LK recovery',.95),('HK recovery',.95),('R multiple',2/.636),('q',0)]:field(setup,k,v,{'Pressure':'Pressure (bar abs)','R multiple':'Operating R / minimum R','q':'Feed q (1 liquid, 0 vapor)'}.get(k))
 modes={'Shortcut':shortcut}
 report=[]
+from vle import *
+thermo=page('Properties')
+field(thermo,'Model',models)
+field(thermo,'Temperature',375,'Feed temperature (K)')
+field(thermo,'Properties',defaults,'Name A B C Cp ΔHv Tc Pc ω')
+field(thermo,'Interactions','','Binary interactions')
+ttk.Label(thermo,text='Antoine mmHg / °C • Cp J/mol/K • ΔHv J/mol • Tc K • Pc bar\nWilson Λ12 Λ21   |   NRTL τ12 τ21 α   |   UNIQUAC τ12 τ21 r1 r2 q1 q2\nUse space-separated values at operating conditions. Example properties are estimates.').grid(row=4,columnspan=2,pady=12)
+modes['Flash & saturation']=phase
+
 # EXTENSIONS
 results=page('Results')
 out=tk.Text(results,wrap='none',font=('Consolas',11),padx=14,pady=10)
