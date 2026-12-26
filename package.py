@@ -13,4 +13,4 @@ icon='column.ico' if win else 'column.icns'
 im.save(icon)
 p=Path('setup.iss')
 p.write_text(p.read_text().replace('2.0.1',VERSION))
-subprocess.run([sys.executable,'-m','PyInstaller','--windowed','--onedir','--name','ColumnDesigner','--icon',icon,'--add-data',icon+':.','run.py'],check=True)
+subprocess.run([sys.executable,'-m','PyInstaller','--windowed','--onedir','--name','ColumnDesigner','--icon',icon,'--add-data','compounds.sqlite:.','--add-data',icon+':.','run.py'],check=True)

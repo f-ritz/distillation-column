@@ -302,46 +302,95 @@ examples=ttk.Menubutton(bar,text='Wankat')
 menu=tk.Menu(examples,tearoff=False);examples.configure(menu=menu);examples.pack(side='left')
 for item in ['2–2','3–1','4–3','7–1 to 7–3','7.D1','9–1']:menu.add_command(label=item,command=lambda i=item:preset(i))
 pool=ThreadPoolExecutor(1)
-def lookup():
-    from core.chemical_database import search_chemicals
-    dialog=tk.Toplevel(root);dialog.title('Find a chemical in PubChem');dialog.transient(root)
-    panel=ttk.Frame(dialog,padding=15);panel.pack(fill='both',expand=True)
-    ttk.Label(panel,text='Chemical name or CAS number').pack(anchor='w')
-    searchline=ttk.Frame(panel);searchline.pack(fill='x',pady=5)
-    query=ttk.Entry(searchline,width=42);query.pack(side='left',fill='x',expand=True)
-    status=ttk.Label(panel,text='Search sends the name or CAS number to PubChem.')
-    options=[]
-    hits=tk.Listbox(panel,width=65,height=8,exportselection=False);hits.pack(fill='both',expand=True,pady=8)
-    def search():
-        name=query.get().strip()
-        if not name:return
-        button.configure(state='disabled');hits.delete(0,'end');options.clear()
-        status.configure(text='Searching…')
-        job=pool.submit(search_chemicals,name,15)
+from catalog import search as local_search
+
+def lookup(target=None):
+    dialog=tk.Toplevel(root)
+    dialog.title('Choose a chemical')
+    dialog.transient(root)
+    panel=ttk.Frame(dialog,padding=15)
+    panel.pack(fill='both',expand=True)
+    ttk.Label(panel,text='Search offline by name, synonym, CAS number or molecular formula').pack(anchor='w')
+    query=ttk.Entry(panel,width=56)
+    query.pack(fill='x',pady=6)
+    table=ttk.Frame(panel)
+    table.pack(fill='both',expand=True)
+    hits=ttk.Treeview(table,columns=('name','cas','formula','mw'),show='headings',selectmode='browse',height=13)
+    for col,label,width in zip(hits['columns'],('Chemical','CAS','Formula','MW (g/mol)'),(335,115,130,100)):
+        hits.heading(col,text=label)
+        hits.column(col,width=width,stretch=col=='name')
+    scroll=ttk.Scrollbar(table,command=hits.yview)
+    hits.configure(yscrollcommand=scroll.set)
+    scroll.pack(side='right',fill='y')
+    hits.pack(fill='both',expand=True)
+    detail=ttk.Label(panel,wraplength=665)
+    detail.pack(anchor='w',pady=5)
+    actions=ttk.Frame(panel)
+    actions.pack(fill='x')
+    options={}
+    generation=0
+    def render(matches,source):
+        hits.delete(*hits.get_children())
+        options.clear()
+        for item in matches:
+            key=hits.insert('','end',values=(item['name'],item.get('cas') or '—',item['formula'],item['mw']))
+            options[key]=item
+        detail.configure(text=f'{source} · {len(options)} shown. Check the CAS number before selecting.' if options else 'No results. Try a shorter name or another identifier.')
+    def refresh(event=None):
+        nonlocal generation
+        generation+=1
+        term=query.get().strip()
+        render(local_search(term) if term else [],'Offline')
+        if not term:detail.configure(text='Type to search. Only the PubChem button sends your query online.')
+    def online():
+        nonlocal generation
+        from core.chemical_database import search_chemicals
+        term=query.get().strip()
+        if not term:return
+        generation+=1
+        stamp=generation
+        render([], '')
+        detail.configure(text='Searching PubChem…')
+        job=pool.submit(search_chemicals,term,15)
         def done():
-            if not dialog.winfo_exists():return
+            if generation!=stamp:return
             if not job.done():return dialog.after(150,done)
-            button.configure(state='normal')
-            try:
-                options.extend(job.result())
-                for v in options:hits.insert('end',f"{v['name']}   |   {v['formula']}   |   MW {v['mw']}")
-                if options:hits.selection_set(0)
-                status.configure(text=f'{len(options)} matches' if options else 'No matches or service unavailable. Try another name.')
-            except Exception as exc:status.configure(text=str(exc))
+            try:render(job.result(),'PubChem')
+            except Exception as exc:detail.configure(text=str(exc))
         done()
     def select(event=None):
-        if not hits.curselection():return
-        v=options[hits.curselection()[0]]
-        try:feed_table.add_chemical(v['name'],v['mw'])
-        except ValueError as exc:status.configure(text=str(exc));return
-        dialog.destroy();book.select(setup)
-    button=ttk.Button(searchline,text='Search',command=search);button.pack(side='left',padx=6)
-    query.bind('<Return>',lambda e:search())
+        if not hits.selection():return
+        item=options[hits.selection()[0]]
+        try:
+            if target is not None:feed_table.choose(target,item)
+            else:
+                name=item['name']
+                from feed_ui import COMMON_BY_KEY
+                name=COMMON_BY_KEY.get(chemical_key(name).casefold(),(name,))[0]
+                feed_table.add_chemical(name,item['mw'])
+        except ValueError as exc:detail.configure(text=str(exc));return
+        dialog.destroy()
+        book.select(setup)
+    def describe(event):
+        if hits.selection():
+            item=options[hits.selection()[0]]
+            detail.configure(text=item['name']+'  ·  '+str(item.get('cas') or 'CAS unavailable'))
+    hits.bind('<<TreeviewSelect>>',describe)
     hits.bind('<Double-Button-1>',select)
-    status.pack(anchor='w')
-    ttk.Button(panel,text='Add selected chemical',command=select).pack(anchor='e',pady=6)
-    dialog.grab_set();query.focus_set()
-ttk.Button(feed_table.actions,text='Search PubChem',command=lookup).pack(side='left',padx=6)
+    hits.bind('<Return>',select)
+    value=tk.StringVar()
+    query.configure(textvariable=value)
+    value.trace_add('write',lambda *args:refresh())
+    query.variable=value
+    ttk.Button(actions,text='Search PubChem online',command=online).pack(side='left')
+    ttk.Button(actions,text='Replace chemical' if target else 'Add to feed',command=select).pack(side='right')
+    value.set(target['vars'][0].get().replace('_',' ') if target else '')
+    dialog.grab_set()
+    query.focus_set()
+    query.selection_range(0,'end')
+    return value,hits,select
+feed_table.lookup=lookup
+ttk.Button(feed_table.actions,text='Find chemical…',command=lookup).pack(side='left',padx=6)
 def derive():
     try:
         put('Calculation','Flash & saturation')
@@ -410,5 +459,16 @@ if '--smoke-test' in sys.argv:
     assert read()==original
     match_properties()
     assert property_table.get()==original['Properties']
+    preset('7–1 to 7–3')
+    book.select(setup)
+    row=feed_table.rows[0]
+    term,hits,choose=lookup(row)
+    term.set('110-54-3')
+    hits.selection_set(hits.get_children()[0])
+    choose()
+    assert row['vars'][0].get()=='Hexane' and abs(float(row['vars'][3].get())-86.17536)<.001
+    assert row['vars'][1].get()=='0.4' and row['vars'][2].get()==''
+    row['vars'][2].set('2.25')
+    display(solve())
     root.destroy()
 else:root.mainloop()

@@ -2,6 +2,7 @@
 import math
 import tkinter as tk
 from tkinter import ttk, messagebox
+from catalog import search
 
 # Rounded molecular weights (g/mol) for quick offline entry. No inferred K or alpha.
 COMMON = {
@@ -11,6 +12,21 @@ COMMON = {
     'Methanol': 32.04, 'Octane': 114.23, 'Pentane': 72.15,
     'Toluene': 92.14, 'Water': 18.015, 'Xylene': 106.17,
 }
+# Common process chemicals in the short dropdown. Full catalog via Find.
+if __import__('catalog').DB.exists():
+    for cas in """74-82-8 74-84-0 74-98-6 106-97-8 75-28-5 78-78-4 463-82-1
+        111-84-2 124-18-5 1120-21-4 112-40-3 629-50-5 629-59-4 629-62-9
+        544-76-3 629-78-7 593-45-3 629-92-5 112-95-8 74-85-1 115-07-1 106-98-9
+        115-11-7 106-99-0 109-67-1 592-41-6 110-82-7 287-92-3 108-87-2 95-47-6
+        108-38-3 106-42-3 100-42-5 91-20-3 108-95-2 71-23-8 71-36-3 78-92-2
+        75-65-0 78-83-1 71-41-0 107-21-1 57-55-6 56-81-5 64-19-7 64-18-6
+        79-09-4 78-93-3 108-10-1 60-29-7 1634-04-4 109-99-9 75-05-8
+        79-20-9 123-86-4 75-09-2 67-66-3 56-23-5 107-06-2 108-90-7
+        124-38-9 7727-37-9 7782-44-7 1333-74-0 7664-41-7 630-08-0 7440-37-1""".split():
+        match=search(cas,1)
+        if match and match[0]['cas']==cas:
+            label=match[0]['name']
+            COMMON.setdefault(label[:1].upper()+label[1:],match[0]['mw'])
 COMMON_BY_KEY = {k.replace(' ', '_').casefold(): (k, v) for k, v in COMMON.items()}
 
 
@@ -139,7 +155,7 @@ class Rows(ttk.Frame):
         for i, row in enumerate(self.rows, 1):
             for j, widget in enumerate(row['widgets']):
                 widget.grid(row=i, column=j, sticky='ew', padx=5, pady=3)
-            row['remove'].grid(row=i, column=len(self.widths), padx=5, pady=3)
+            row['remove'].grid(row=i, column=len(row['widgets']), padx=5, pady=3)
         self._changed()
 
     def add(self, values):
@@ -196,6 +212,25 @@ class ComponentTable(Rows):
         ttk.Button(self.actions, text='Clear feed', command=self.clear_feed).pack(side='left', padx=6)
         self.total = ttk.Label(self.actions, text='Total fraction: —')
         self.total.pack(side='right', padx=5)
+
+    def _row(self, values):
+        row=super()._row(values)
+        action=ttk.Button(self.body,text='Find…',width=7,command=lambda: self.lookup(row))
+        row['widgets'].append(action)
+        return row
+
+    def choose(self,row,record):
+        if row not in self.rows:raise ValueError('Select a current feed row.')
+        name=record['name']
+        known=COMMON_BY_KEY.get(chemical_key(name).casefold())
+        if known:name=known[0]
+        if any(r is not row and chemical_key(r['vars'][0].get()).casefold()==chemical_key(name).casefold() for r in self.rows):
+            raise ValueError('That chemical is already in the feed.')
+        if row['previous']!=chemical_key(name):row['vars'][2].set('')
+        row['previous']=chemical_key(name)
+        row['vars'][0].set(name)
+        row['vars'][3].set(str(record['mw']))
+        row['widgets'][1].focus_set()
 
     def clear_feed(self):
         if messagebox.askyesno('Clear feed', 'Replace the current component rows with two empty rows?', parent=self.winfo_toplevel()):

@@ -1,12 +1,12 @@
 # Distillation Column Designer
 
-[Windows installer, portable ZIP and macOS app](https://github.com/f-ritz/distillation-column/releases/tag/v2.1.0)
+[Windows installer, portable ZIP and macOS app](https://github.com/f-ritz/distillation-column/releases/tag/v2.2.0)
 
 Start with **Wankat → 7–1 to 7–3**, then **Calculate**. Expect 3.77 minimum stages, roughly 0.637 minimum reflux and about 5.65 equilibrium stages at reflux near 2. Choose **Binary example** and calculate to see a McCabe–Thiele diagram on Plot. Open and Save use JSON. Export CSV writes the last successful result and its inputs.
 
 ## Workflow
 
-Choose a calculation in the toolbar. Inputs are shared across modes. Loading a preset replaces the inputs, so save first. The Feed page has a chemical dropdown and individual editable boxes for composition, relative volatility and molecular weight. Select a common chemical to fill its approximate molecular weight or type a custom name. Use **Add row**, **Remove**, or **Clear feed** to edit the list. **Search PubChem** lets you choose a result and add it to the feed, using the molecular weight returned by the service. PubChem requires internet access and does not supply relative volatilities or thermodynamic model coefficients.
+Choose a calculation in the toolbar. Inputs are shared across modes. Loading a preset replaces the inputs, so save first. The Feed page has a chemical dropdown and individual editable boxes for composition, relative volatility and molecular weight. Select a common chemical to fill its approximate molecular weight or type a custom name. Use **Add row**, **Remove**, or **Clear feed** to edit the list. **Find chemical** searches 76,095 offline records by name, synonym, formula or CAS prefix. Use **Find** on a row to replace its chemical. Check the CAS and formula for isomers. The first 60 results are shown. The offline index uses adapted identifier data from [chemicals 1.3.3](https://github.com/CalebBell/chemicals), with attribution and license in the bundled database. Selection fills molecular weight only. **Search PubChem online** lets you choose a result and add it to the feed, using the molecular weight returned by the service. PubChem requires internet access and does not supply relative volatilities or thermodynamic model coefficients.
 
 Enter mole or mass fractions totaling one, or click **Normalize fractions** to convert positive relative amounts into fractions. **Enter component flows** accepts individual feed rates in kg/h or kmol/h and sets total flow, units and composition basis together. The light and heavy key dropdowns follow the feed component list. Supply relative volatility for shortcut and constant-α calculations. Other modes can leave it blank. In Properties, use **Match feed components** to create editable property rows for the active chemicals. It retains values for matching names and restores illustrative aromatics data where available. Supply missing property data yourself. Legacy JSON design files remain readable.
 
@@ -22,4 +22,4 @@ Select Table under Column → Curve for binary or batch calculations. Enter asce
 
 ## Verification and development
 
-See [benchmarks](BENCHMARKS.md). Verify predictions independently before equipment selection. Desktop packages are unsigned. Python 3.12 with Tk, install requirements.txt then run python run.py. Use python -m unittest discover -s tests -v and python run.py --smoke-test on a graphical desktop. Build with python package.py on Windows or macOS. Windows also requires Inno Setup 6 for setup.iss.
+See [benchmarks](BENCHMARKS.md). Verify predictions independently before equipment selection. Desktop packages are unsigned. Python 3.12 with Tk, install requirements.txt, run `python build_catalog.py`, then run python run.py. Use python -m unittest discover -s tests -v and python run.py --smoke-test on a graphical desktop. Build with python package.py on Windows or macOS. Windows also requires Inno Setup 6 for setup.iss.
