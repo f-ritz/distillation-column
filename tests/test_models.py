@@ -21,3 +21,10 @@ class Cases(unittest.TestCase):
             p.update(Model=m)
             f=Fluid(p,p['names'])
             self.assertTrue(f.point(p['z'])<f.point(p['z'],True))
+    def test_binary(self):
+        from binary import binary
+        p=sample()
+        p.update(alpha=[2.5,1],Curve='Constant α',Reflux=3,q=1,**{'Top x':.95,'Bottom x':.05})
+        s,_=binary(p)
+        self.assertAlmostEqual(s['distillate'],50)
+        self.assertAlmostEqual(s['feed_pinch_R'],1.1)

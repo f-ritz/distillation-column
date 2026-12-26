@@ -56,7 +56,7 @@ def solve():
         _,z,_,mw=feed(p);p['Flow']/=z@mw
     check(min(p['Flow'],p['Pressure'])>0,'Positive flow and pressure required')
     p["names"],p["z"],p["alpha"],p["mw"]=feed(p)
-    if p["Calculation"]!="Shortcut":p["fluid"]=Fluid(p,p["names"])
+    if p["Calculation"]!="Shortcut" and not (p["Calculation"]=="McCabe–Thiele" and p["Curve"]=="Constant α"):p["fluid"]=Fluid(p,p["names"])
     return p,modes[p['Calculation']](p)
 def display(case):
     global report
@@ -66,6 +66,12 @@ def display(case):
     out.delete('1.0','end')
     out.insert('end',p['Calculation']+'\n\n'+'\n'.join(f'{k:24} {fmt(v)}' for k,v in metrics.items())+'\n\n')
     for row in rows:out.insert('end',''.join(f'{fmt(v):>17}' for v in row)+'\n')
+    fig.clear()
+    if "plot" in p:
+        ax=fig.add_subplot()
+        for x,y,label in p["plot"]:ax.plot(x,y,label=label)
+        ax.legend();ax.set_title(p["Calculation"])
+    canvas.draw()
     book.select(results)
 def execute():
     try:display(solve())
@@ -106,6 +112,19 @@ field(thermo,'Properties',defaults,'Name A B C Cp ΔHv Tc Pc ω')
 field(thermo,'Interactions','','Binary interactions')
 ttk.Label(thermo,text='Antoine mmHg / °C • Cp J/mol/K • ΔHv J/mol • Tc K • Pc bar\nWilson Λ12 Λ21   |   NRTL τ12 τ21 α   |   UNIQUAC τ12 τ21 r1 r2 q1 q2\nUse space-separated values at operating conditions. Example properties are estimates.').grid(row=4,columnspan=2,pady=12)
 modes['Flash & saturation']=phase
+
+from binary import binary
+design=page('Column')
+for k,v in [('Top x',.95),('Bottom x',.05),('Reflux',3),('Curve',('Constant α','Properties'))]:field(design,k,v)
+modes['McCabe–Thiele']=binary
+plotpage=page('Plot')
+fig=Figure(figsize=(7,5),tight_layout=True)
+canvas=FigureCanvasTkAgg(fig,master=plotpage);canvas.get_tk_widget().pack(fill='both',expand=True)
+def pair():
+    put('Components','Benzene .5 2.5 78.11\nToluene .5 1 92.14')
+    put('Light','Benzene');put('Heavy','Toluene');put('q',1);put('Calculation','McCabe–Thiele')
+    book.select(design)
+ttk.Button(bar,text='Binary example',command=pair).pack(side='left')
 
 # EXTENSIONS
 results=page('Results')

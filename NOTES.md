@@ -1,1 +1,1 @@
-Add flash, bubble and dew points with Raoult, binary activity models and PR/SRK phase fugacities.
+Step binary columns on a McCabe–Thiele plot using constant relative volatility or a property curve.
