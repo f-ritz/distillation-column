@@ -28,3 +28,10 @@ class Cases(unittest.TestCase):
         s,_=binary(p)
         self.assertAlmostEqual(s['distillate'],50)
         self.assertAlmostEqual(s['feed_pinch_R'],1.1)
+    def test_mesh(self):
+        from mesh import mesh
+        p=sample()
+        p.update(Stages=8,Reflux=3,q=1,**{'D fraction':.5,'Feed stage':4})
+        s,_=mesh(p)
+        self.assertLess(abs(s['energy_error_kW']),1e-5)
+        self.assertGreater(s['xD Benzene'],.8)

@@ -1,1 +1,1 @@
-Step binary columns on a McCabe–Thiele plot using constant relative volatility or a property curve.
+Rate equilibrium stages with coupled material, phase and energy balances, profiles and residual checks.

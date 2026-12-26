@@ -126,6 +126,10 @@ def pair():
     book.select(design)
 ttk.Button(bar,text='Binary example',command=pair).pack(side='left')
 
+from mesh import mesh
+for k,v in [('Stages',8),('Feed stage',4),('D fraction',.5)]:field(design,k,v)
+modes['MESH rating']=mesh
+
 # EXTENSIONS
 results=page('Results')
 out=tk.Text(results,wrap='none',font=('Consolas',11),padx=14,pady=10)
