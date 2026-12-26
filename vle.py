@@ -86,3 +86,28 @@ def phase(p):
     b=w.point(z);d=w.point(z,True)
     q=1-v if 0<v<1 else 1-v+(np.clip(T,b,d)-T)*(z@w.cp)/(z@w.hv)
     return dict(bubble_K=b,dew_K=d,vapor_fraction=v,estimated_q=q,phase='liquid' if v==0 else 'vapor' if v==1 else 'two phase'),[['Component','x','y']]+[[n,a if v<1 else '-',b if v>0 else '-'] for n,a,b in zip(p['names'],x,y)]
+
+def fixed_flash(p):
+    K=np.array(p['K values'].split(),float)
+    z=p['z']
+    check(len(K)==len(z) and min(K)>0 and np.isfinite(K).all() and not np.allclose(K,1),'Supply one positive K per species with distinct phases')
+    def rr(v):return sum(z*(K-1)/(1+v*(K-1)))
+    v=0 if rr(0)<=0 else 1 if rr(1)>=0 else brentq(rr,0,1)
+    l=(1-v)*p['Flow']*z/(1+v*(K-1))
+    return dict(vapor_fraction=v,V_kmol_h=v*p['Flow'],L_kmol_h=(1-v)*p['Flow']),[['Component','Liquid','Vapor']]+list(zip(p['names'],l,p['Flow']*z-l))
+
+def external(p):
+    check(len(p['names'])==2,'Binary feed required')
+    F=p['Flow']
+    z=p['z'][0]
+    mass=p['Balance basis']=='Mass'
+    if mass:
+        F*=p['z']@p['mw']
+        z=norm(p['z']*p['mw'])[0]
+    b,d=p['Bottom x'],p['Top x']
+    check(0<=b<z<d<=1 and p['Reflux']>=0,'Require bottoms < feed < top')
+    D=F*(z-b)/(d-b)
+    hf,hd,hb,hv=map(float,p['Enthalpies'].split())
+    qc=D*(1+p['Reflux'])*(hd-hv)
+    qr=D*hd+(F-D)*hb-F*hf-qc
+    return dict(basis='kg/h' if mass else 'kmol/h',distillate=D,bottoms=F-D,condenser_kW=qc/3600,reboiler_kW=qr/3600),[['Product','Light fraction'],['D',d],['B',b]]

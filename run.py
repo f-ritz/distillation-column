@@ -56,7 +56,7 @@ def solve():
         _,z,_,mw=feed(p);p['Flow']/=z@mw
     check(min(p['Flow'],p['Pressure'])>0,'Positive flow and pressure required')
     p["names"],p["z"],p["alpha"],p["mw"]=feed(p)
-    if p["Calculation"]!="Shortcut" and not (p["Calculation"] in ("McCabe–Thiele","Rayleigh batch") and p["Curve"]=="Constant α"):p["fluid"]=Fluid(p,p["names"])
+    if p["Calculation"] not in ("Shortcut","External balances","Fixed K flash") and not (p["Calculation"] in ("McCabe–Thiele","Rayleigh batch") and p["Curve"]=="Constant α"):p["fluid"]=Fluid(p,p["names"])
     return p,modes[p['Calculation']](p)
 def display(case):
     global report
@@ -83,6 +83,7 @@ def fileop(mode):
             if path:
                 for k,v in json.loads(Path(path).read_text(encoding='utf8')).items():
                     if k in vars:put(k,v)
+                redraw()
                 book.select(setup)
             return
         path=filedialog.asksaveasfilename(defaultextension='.csv' if mode=='Export CSV' else '.json')
@@ -149,6 +150,104 @@ field(extra,'Liquid draws','\n','Stage   kmol/h')
 field(extra,'Remaining',.5,'Batch fraction remaining')
 modes['Rayleigh batch']=batch
 
+from train import train
+sheet=page('Flowsheet')
+field(sheet,'Recycle',0,'Final forward fraction recycled')
+sequence=field(sheet,'Sequence','Column D 8 4 3 0.5\nColumn B 6 3 2 0.5','Unit   forward D/B   stages   feed   R   D/F\nFlash   forward D/B   K')
+layout=tk.Canvas(sheet,width=900,height=240,bg='#eef6f7')
+layout.grid(row=3,columnspan=2,sticky='ew',pady=15)
+scroll=ttk.Scrollbar(sheet,orient='horizontal',command=layout.xview);scroll.grid(row=4,columnspan=2,sticky='ew')
+layout.configure(xscrollcommand=scroll.set)
+def redraw(*args):
+    layout.delete('all')
+    lines=sequence.get('1.0','end-1c').splitlines()
+    layout.create_text(35,98,text='Feed',fill='#17374e')
+    for i,line in enumerate(lines):
+        x=135+165*i
+        layout.create_line(x-80,98,x-49,98,arrow='last')
+        tag='unit'+str(i)
+        layout.create_rectangle(x-49,41,x+49,149,fill='#17374e',tags=tag)
+        layout.create_text(x,94,text=str(i+1)+'\n'+' '.join(line.split()[:2]),fill='white',tags=tag)
+        layout.create_line(x,41,x,15,x+60,15,arrow='last',fill='#167575')
+        layout.create_line(x+49,98,x+85,98)
+        layout.tag_bind(tag,'<Button-1>',lambda e,i=i:edit(i))
+    X=165*len(lines)+55
+    layout.create_text(X+40,98,text='Product')
+    if vars['Recycle'][0].get() not in ('0','0.0',''):layout.create_line(X,98,X,200,65,200,65,98,arrow='last',fill='#167575')
+    layout.configure(scrollregion=layout.bbox('all'))
+def edit(i):
+    lines=sequence.get('1.0','end-1c').splitlines()
+    item=simpledialog.askstring('Unit','Edit row or clear to remove',initialvalue=lines[i])
+    if item is None:return
+    if item.strip():lines[i]=item
+    else:lines.pop(i)
+    put('Sequence','\n'.join(lines));redraw()
+def append(line):
+    sequence.insert('end',('\n' if sequence.get('1.0','end-1c') else '')+line);redraw()
+ttk.Button(sheet,text='Add column',command=lambda:append('Column D 8 4 3 0.5')).grid(row=2,column=0)
+ttk.Button(sheet,text='Add flash',command=lambda:append('Flash B 375')).grid(row=2,column=1)
+sequence.bind('<KeyRelease>',redraw);vars['Recycle'][0].bind('<KeyRelease>',redraw)
+redraw()
+modes['Flowsheet']=train
+
+field(extra,'K values','7 2.4 .8 .3','Fixed flash K values')
+field(extra,'Balance basis',('Mole','Mass'),'External balance basis')
+field(extra,'Enthalpies','125.52 251.04 376.56 1380.72','hF hD hB HV (kJ/kg or kJ/kmol)')
+modes['Fixed K flash']=fixed_flash
+modes['External balances']=external
+def preset(which):
+    for k,(obj,v) in vars.items():put(k,v[0] if isinstance(v,tuple) else v)
+    if which=='2–2':
+        put('Components','C3 .30 7 44\nC4 .10 2.4 58\nC5 .15 .8 72\nC6 .45 .3 86')
+        put('Flow',1000);put('Pressure',2);put('Temperature',323.15);put('Calculation','Fixed K flash')
+    elif which=='3–1':
+        put('Components','Ethanol .3 2 46.07\nWater .7 1 18.015')
+        put('Fractions','Mass');put('Flow basis','kg/h');put('Balance basis','Mass')
+        put('Flow',10000);put('Top x',.8);put('Calculation','External balances')
+    elif which=='7.D1':
+        pair();D=.386/.978
+        put('Components','Benzene .4 2.4 78.11\nToluene .6 1 92.14')
+        put('Flow',10);put('LK recovery',D*.992/.4);put('HK recovery',(1-D)*.986/.6)
+        put('R multiple',1.1);put('Calculation','Shortcut')
+    book.select(setup);redraw()
+examples=ttk.Menubutton(bar,text='Wankat')
+menu=tk.Menu(examples,tearoff=False);examples.configure(menu=menu);examples.pack(side='left')
+for item in ['2–2','3–1','7–1 to 7–3','7.D1']:menu.add_command(label=item,command=lambda i=item:preset(i))
+def lookup():
+    from core.chemical_database import search_chemicals
+    name=simpledialog.askstring('PubChem','Name or CAS to send to PubChem')
+    if not name:return
+    job=pool.submit(search_chemicals,name,5)
+    def done():
+        if not job.done():return root.after(150,done)
+        try:
+            options=job.result()
+            check(options,'No matches or service unavailable')
+            idx=simpledialog.askinteger('Select result','\n'.join(f"{i+1}. {v['name']}   {v['formula']}   MW {v['mw']}" for i,v in enumerate(options)),minvalue=1,maxvalue=len(options))
+            if idx:
+                v=options[idx-1]
+                put('Components',read()['Components'].strip()+'\n'+v['name'].replace(' ','_')+' EDIT_fraction EDIT_alpha '+str(v['mw']))
+                book.select(setup)
+        except Exception as e:messagebox.showerror('Lookup',str(e))
+    done()
+pool=ThreadPoolExecutor(1)
+ttk.Button(bar,text='PubChem',command=lookup).pack(side='left')
+def derive():
+    try:
+        put('Calculation','Flash & saturation')
+        p,(s,rows)=solve()
+        put('q',s['estimated_q'])
+        w=p['fluid']
+        k=w.K(p['Temperature'],p['z'],p['z'])
+        check(not w.cubic,'Cubic α requires equilibrium phase compositions')
+        k=k/k[p['names'].index(p['Heavy'])]
+        lines=[r.split() for r in p['Components'].splitlines() if r.strip()]
+        for r,a in zip(lines,k):r[2]=str(a)
+        put('Components','\n'.join(' '.join(r) for r in lines))
+        display((p,(s,rows)))
+    except Exception as e:messagebox.showerror('Flash',str(e))
+ttk.Button(thermo,text='Estimate feed q and α at feed T',command=derive).grid(row=5,columnspan=2)
+
 # EXTENSIONS
 results=page('Results')
 out=tk.Text(results,wrap='none',font=('Consolas',11),padx=14,pady=10)
@@ -159,5 +258,11 @@ for m in ['Open','Save','Export CSV']:ttk.Button(bar,text=m,command=lambda m=m:f
 combo=ttk.Combobox(bar,values=list(modes),state='readonly',width=26);combo.current(0);combo.pack(side='left',padx=12);vars['Calculation']=combo,tuple(modes)
 ttk.Button(bar,text='Calculate',command=execute).pack(side='right')
 if '--smoke-test' in sys.argv:
-    display(solve());root.update();root.destroy()
+    for key in modes:
+        preset("7–1 to 7–3")
+        if key in ("McCabe–Thiele","Rayleigh batch","External balances"):pair()
+        if key=="Fixed K flash":preset("2–2")
+        put("Calculation",key)
+        display(solve());root.update()
+    root.destroy()
 else:root.mainloop()

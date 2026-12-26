@@ -1,1 +1,1 @@
-Add partial condensers, same-composition feeds, liquid side draws and binary Rayleigh batch curves.
+Connect columns and flash units in an editable flowsheet with recycle. Add Wankat presets, fixed-K flash, external balances and PubChem lookup.

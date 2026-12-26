@@ -34,6 +34,7 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "dist\ColumnDesigner\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 
+Source: "BENCHMARKS.md"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\Distillation Column Designer"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\Distillation Column Designer"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon

@@ -60,3 +60,17 @@ class Cases(unittest.TestCase):
         p.update(Remaining=.5,Curve='Constant α',alpha=[2,1])
         x=batch(p)[0]['still_x']
         self.assertAlmostEqual(np.log(.5/x)+2*np.log((1-x)/.5),np.log(2),4)
+    def test_recycle(self):
+        from train import train
+        p=sample()
+        p.update(Reflux=3,q=1,Sequence='Column D 8 4 3 0.5\nColumn B 6 3 2 0.5',Recycle=.15,**{'Extra feeds':'','Liquid draws':''})
+        self.assertLess(train(p)[0]['component_error'],1e-6)
+    def test_flash22(self):
+        s,_=fixed_flash(dict(names=list('ABCD'),z=np.array([.3,.1,.15,.45]),Flow=1000,**{'K values':'7 2.4 .8 .3'}))
+        self.assertAlmostEqual(s['vapor_fraction'],.51,delta=.002)
+    def test_external31(self):
+        p=sample()
+        p.update(Flow=10000,mw=np.ones(2),z=np.array([.3,.7]),Reflux=3,Enthalpies='125.52 251.04 376.56 1380.72',**{'Balance basis':'Mass','Top x':.8,'Bottom x':.05})
+        s,_=external(p)
+        self.assertAlmostEqual(s['distillate'],3333,delta=.4)
+        self.assertAlmostEqual(s['reboiler_kW']*3600/4.184,4099650,delta=400)
