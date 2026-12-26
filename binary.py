@@ -1,6 +1,12 @@
 from vle import *
 def xy(p):
     check(len(p['z'])==2,'Use two components with the more volatile one first')
+    if p['Curve']=='Table':
+        data=np.array([line.split() for line in p['XY'].splitlines() if line.strip()],float)
+        check(data.ndim==2 and data.shape[1]==2 and len(data)>=3 and np.all(data[0]==0) and np.all(data[-1]==1) and np.all(np.diff(data,axis=0)>0),'Enter increasing x y pairs from 0 0 to 1 1')
+        from scipy.interpolate import PchipInterpolator
+        x=np.linspace(0,1,3001)
+        return x,PchipInterpolator(*data.T)(x)
     a=p['alpha'][0]/p['alpha'][1]
     check(a>1,'Put the light component first')
     x=np.linspace(0,1,301)
@@ -58,3 +64,13 @@ def batch(p):
     u=s.y[0]
     p['plot']=[(1-points,u,'Still x vs fraction removed'),(1-points,np.interp(u,x,y),'Vapor y')]
     return dict(still_x=u[-1],average_distillate_x=(z-remaining*u[-1])/(1-remaining)),[['Remaining','Liquid','Vapor']]+list(zip(points,u,np.interp(u,x,y)))
+
+# Selected equilibrium points at 1 atm, Wankat 3e tables 2-1 and 2-7.
+def worked(case):
+    if case=='4–3':
+        points=[(0,0),(.019,.17),(.0721,.3891),(.0966,.4375),(.1238,.4704),(.1661,.5089),(.2337,.5445),(.2608,.558),(.3273,.5826),(.3965,.6122),(.5198,.6599),(.5732,.6841),(.6763,.7385),(.7472,.7815),(.8943,.8943),(1,1)]
+        params={'Components':'Ethanol .2 2 46.07\nWater .8 1 18.015','Light':'Ethanol','Top x':.8,'Bottom x':.02,'q':1.13,'Reflux':5/3,'Calculation':'McCabe–Thiele'}
+    else:
+        points=[(0,0),(.02,.134),(.04,.23),(.06,.304),(.08,.365),(.1,.418),(.15,.517),(.2,.579),(.3,.665),(.4,.729),(.5,.779),(.6,.825),(.7,.87),(.8,.915),(.9,.958),(.95,.978),(1,1)]
+        params={"Flow":50,"Components":"Methanol .8 2 32.04\nWater .2 1 18.015","Light":"Methanol",'Remaining':18.94/50,'Calculation':'Rayleigh batch'}
+    return dict(params,Pressure=1.01325,Curve='Table',Heavy='Water',XY='\n'.join(f'{x} {y}' for x,y in points))

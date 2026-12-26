@@ -1,6 +1,6 @@
 # Distillation Column Designer
 
-[Windows installer, portable ZIP and macOS app](https://github.com/f-ritz/distillation-column/releases/tag/v2.0.0)
+[Windows installer, portable ZIP and macOS app](https://github.com/f-ritz/distillation-column/releases/tag/v2.0.1)
 
 Start with **Wankat → 7–1 to 7–3**, then **Calculate**. Expect 3.77 minimum stages, roughly 0.637 minimum reflux and about 5.65 equilibrium stages at reflux near 2. Choose **Binary example** and calculate to see a McCabe–Thiele diagram on Plot. Open and Save use JSON. Export CSV writes the last successful result and its inputs.
 
@@ -15,6 +15,8 @@ Choose a calculation in the toolbar. Inputs are shared across modes. Loading a p
 * Internals uses supplied Souders–Brown capacity, density and active fraction. Packing uses a user-supplied effective capacity and HETP. Pressure drop is a supplied gradient times active height or physical tray count. These are screening estimates. No tray layout, downcomer, weeping or vendor packing correlation is implied.
 * Economics compares 15 fixed-stage reflux settings against minimum distillate light-key purity. Annual cost uses supplied installed cost per shell area and utility prices. Replace illustrative prices. Check failed points before interpreting the grid minimum.
 * Flowsheet connects successive units. Click a block to edit or clear it. Each row forwards D (distillate or vapor) or B (bottoms or liquid), collecting the other stream. Recycle returns a fraction of the last forwarded stream. Flowsheet balances component flows only. Column feeds are reconditioned to shared T and q. Conditioning utilities are excluded. Extra feeds and side draws apply to individual columns only.
+
+Select Table under Column → Curve for binary or batch calculations. Enter ascending liquid and vapor mole fractions on VLE data, including both pure endpoints. Interpolation uses a shape-preserving cubic. Wankat 4–3 and 9–1 load atmospheric equilibrium data for ethanol–water and methanol–water respectively. These curves are pressure specific.
 
 ## Verification and development
 

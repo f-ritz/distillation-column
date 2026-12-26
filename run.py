@@ -56,7 +56,7 @@ def solve():
         _,z,_,mw=feed(p);p['Flow']/=z@mw
     check(min(p['Flow'],p['Pressure'])>0,'Positive flow and pressure required')
     p["names"],p["z"],p["alpha"],p["mw"]=feed(p)
-    if p["Calculation"] not in ("Shortcut","External balances","Fixed K flash") and not (p["Calculation"] in ("McCabe–Thiele","Rayleigh batch") and p["Curve"]=="Constant α"):p["fluid"]=Fluid(p,p["names"])
+    if p["Calculation"] not in ("Shortcut","External balances","Fixed K flash") and not (p["Calculation"] in ("McCabe–Thiele","Rayleigh batch") and p["Curve"]!="Properties"):p["fluid"]=Fluid(p,p["names"])
     return p,modes[p['Calculation']](p)
 def display(case):
     global report
@@ -114,14 +114,16 @@ field(thermo,'Interactions','','Binary interactions')
 ttk.Label(thermo,text='Antoine mmHg / °C • Cp J/mol/K • ΔHv J/mol • Tc K • Pc bar\nWilson Λ12 Λ21   |   NRTL τ12 τ21 α   |   UNIQUAC τ12 τ21 r1 r2 q1 q2\nUse space-separated values at operating conditions. Example properties are estimates.').grid(row=4,columnspan=2,pady=12)
 modes['Flash & saturation']=phase
 
-from binary import binary
+from binary import binary,worked
+field(page('VLE data'),'XY','0 0\n0.5 0.7\n1 1','Table curve · liquid x and vapor y per line')
 design=page('Column')
-for k,v in [('Top x',.95),('Bottom x',.05),('Reflux',3),('Curve',('Constant α','Properties'))]:field(design,k,v)
+for k,v in [('Top x',.95),('Bottom x',.05),('Reflux',3),('Curve',('Constant α','Properties','Table'))]:field(design,k,v)
 modes['McCabe–Thiele']=binary
 plotpage=page('Plot')
 fig=Figure(figsize=(7,5),tight_layout=True)
 canvas=FigureCanvasTkAgg(fig,master=plotpage);canvas.get_tk_widget().pack(fill='both',expand=True)
 def pair():
+    preset("7–1 to 7–3")
     put('Components','Benzene .5 2.5 78.11\nToluene .5 1 92.14')
     put('Light','Benzene');put('Heavy','Toluene');put('q',1);put('Calculation','McCabe–Thiele')
     book.select(design)
@@ -197,7 +199,9 @@ modes['Fixed K flash']=fixed_flash
 modes['External balances']=external
 def preset(which):
     for k,(obj,v) in vars.items():put(k,v[0] if isinstance(v,tuple) else v)
-    if which=='2–2':
+    if which in ('4–3','9–1'):
+        for k,v in worked(which).items():put(k,v)
+    elif which=='2–2':
         put('Components','C3 .30 7 44\nC4 .10 2.4 58\nC5 .15 .8 72\nC6 .45 .3 86')
         put('Flow',1000);put('Pressure',2);put('Temperature',323.15);put('Calculation','Fixed K flash')
     elif which=='3–1':
@@ -212,7 +216,7 @@ def preset(which):
     book.select(setup);redraw()
 examples=ttk.Menubutton(bar,text='Wankat')
 menu=tk.Menu(examples,tearoff=False);examples.configure(menu=menu);examples.pack(side='left')
-for item in ['2–2','3–1','7–1 to 7–3','7.D1']:menu.add_command(label=item,command=lambda i=item:preset(i))
+for item in ['2–2','3–1','4–3','7–1 to 7–3','7.D1','9–1']:menu.add_command(label=item,command=lambda i=item:preset(i))
 def lookup():
     from core.chemical_database import search_chemicals
     name=simpledialog.askstring('PubChem','Name or CAS to send to PubChem')
@@ -264,5 +268,7 @@ if '--smoke-test' in sys.argv:
         if key=="Fixed K flash":preset("2–2")
         put("Calculation",key)
         display(solve());root.update()
+    for case in ("4–3","9–1","7.D1","3–1"):
+        preset(case);display(solve());root.update()
     root.destroy()
 else:root.mainloop()
