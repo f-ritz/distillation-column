@@ -35,3 +35,11 @@ class Cases(unittest.TestCase):
         s,_=mesh(p)
         self.assertLess(abs(s['energy_error_kW']),1e-5)
         self.assertGreater(s['xD Benzene'],.8)
+    def test_sizing(self):
+        from sizing import size
+        p=sample()
+        p.update(Stages=8,Reflux=3,q=1,Internals='Trays',Capacity=.09,Spacing=.6,Efficiency=.7,HETP=.5,Gradient=.6,Allowance=3,mw=np.array([78,92]),**{'D fraction':.5,'Feed stage':4,'Liquid density':800,'Active fraction':.8,'Flood fraction':.75})
+        s,_=size(p)
+        self.assertEqual(s['physical_trays'],10)
+        p['Internals']='Packing'
+        self.assertEqual(size(p)[0]['active_height_m'],3.5)

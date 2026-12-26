@@ -1,1 +1,1 @@
-Rate equilibrium stages with coupled material, phase and energy balances, profiles and residual checks.
+Screen tray or packed columns from stage vapor loads, user capacity factors, efficiency, HETP and pressure gradients.

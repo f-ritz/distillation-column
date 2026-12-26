@@ -130,6 +130,11 @@ from mesh import mesh
 for k,v in [('Stages',8),('Feed stage',4),('D fraction',.5)]:field(design,k,v)
 modes['MESH rating']=mesh
 
+from sizing import size
+hardware=page('Internals')
+for k,v,unit in [('Internals',('Trays','Packing'),''),('Liquid density',800,'kg/m³'),('Capacity',.09,'m/s'),('Flood fraction',.75,''),('Efficiency',.65,'overall trays'),('Spacing',.61,'m'),('HETP',.6,'m'),('Gradient',.5,'kPa/tray or kPa/m'),('Active fraction',.85,'trays'),('Allowance',3,'m')]:field(hardware,k,v,k+'  '+unit)
+modes['Preliminary sizing']=size
+
 # EXTENSIONS
 results=page('Results')
 out=tk.Text(results,wrap='none',font=('Consolas',11),padx=14,pady=10)
