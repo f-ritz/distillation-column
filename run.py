@@ -339,13 +339,13 @@ def lookup(target=None):
     def refresh(event=None):
         nonlocal generation
         generation+=1
-        term=query.get().strip()
+        term=value.get().strip()
         render(local_search(term) if term else [],'Offline')
         if not term:detail.configure(text='Type to search. Only the PubChem button sends your query online.')
     def online():
         nonlocal generation
         from core.chemical_database import search_chemicals
-        term=query.get().strip()
+        term=value.get().strip()
         if not term:return
         generation+=1
         stamp=generation
